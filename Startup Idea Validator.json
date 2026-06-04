@@ -1,0 +1,899 @@
+{
+  "name": "Startup Idea Validator",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Startup Idea Validator",
+        "formDescription": "Submit your startup idea for validation and feedback",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Startup Idea",
+              "fieldType": "textarea",
+              "fieldName": "startup_idea",
+              "placeholder": "Describe your startup idea in detail...",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Target User",
+              "fieldName": "target_user",
+              "placeholder": "Who is your target user?",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Problem Statement",
+              "fieldType": "textarea",
+              "fieldName": "problem",
+              "placeholder": "What problem does your startup solve?",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Monetization Strategy",
+              "fieldName": "monetization",
+              "placeholder": "How will you make money?",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "fieldName": "email",
+              "placeholder": "your@email.com",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "128770ad-fba1-4eca-a47a-076abd0a70b8",
+      "name": "1. Form Trigger",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        240
+      ],
+      "webhookId": "49cf698e-d56f-4259-b591-68510f06f73d"
+    },
+    {
+      "parameters": {
+        "jsCode": "const idea = $input.first().json.startup_idea?.trim() || '';\nconst user = $input.first().json.target_user?.trim() || '';\nconst problem = $input.first().json.problem?.trim() || '';\nconst monetization = $input.first().json.monetization?.trim() || '';\nconst email = $input.first().json.email?.trim() || '';\nconst missing = [];\nif (idea.length < 20) missing.push('startup idea too short');\nif (user.length < 3) missing.push('target user');\nif (problem.length < 10) missing.push('problem statement');\nif (monetization.length < 3) missing.push('monetization');\nif (!email.includes('@')) missing.push('valid email');\nreturn [{ json: {\n  is_valid: missing.length === 0,\n  missing_fields: missing,\n  startup_idea: idea.slice(0, 2000),\n  target_user: user.slice(0, 500),\n  problem: problem.slice(0, 2000),\n  monetization: monetization.slice(0, 500),\n  email: email\n}}];"
+      },
+      "id": "136e79dd-a444-4c71-ab7a-756e46b4056e",
+      "name": "2. Sanitize & Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "7f309473-3e43-47d2-9948-7b9b4b032fca"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "54608b2c-66ef-45a6-bb9a-fa35ed2a9abe",
+      "name": "3. Router: Input Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        688,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Validation Error",
+        "completionMessage": "=Missing fields: {{ $json.missing_fields.join(\", \") }} — please fill these and try again.",
+        "options": {}
+      },
+      "id": "1c53f1f7-bf43-43be-8650-656c80648e44",
+      "name": "Respond: Input Error",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        976,
+        336
+      ],
+      "webhookId": "76696719-da69-483d-b492-3cf85478e2aa"
+    },
+    {
+      "parameters": {
+        "jsCode": "let parsed;\ntry {\n  const input = $input.first().json;\n\nconst raw =\n  input.content?.parts?.[0]?.text ||\n  input.candidates?.[0]?.content?.parts?.[0]?.text ||\n  input.text ||\n  '';\n  const clean = raw.replace(/```json|```/g, '').trim();\n  parsed = JSON.parse(clean);\n} catch(e) {\n  parsed = {\n    idea_summary: $('2. Sanitize & Guard').first().json.startup_idea.slice(0,100),\n    target_user: $('2. Sanitize & Guard').first().json.target_user,\n    core_problem: $('2. Sanitize & Guard').first().json.problem.slice(0,100),\n    solution: 'Could not parse',\n    monetization_model: $('2. Sanitize & Guard').first().json.monetization,\n    industry: 'Unknown',\n    stage: 'idea'\n  };\n}\nconst required = ['idea_summary','target_user','core_problem','solution','monetization_model','industry','stage'];\nrequired.forEach(k => { if (!parsed[k]) parsed[k] = 'Not provided'; });\nreturn [{ json: { ...parsed, email: $('2. Sanitize & Guard').first().json.email }}];"
+      },
+      "id": "f9e3a86e-d040-4962-a643-f4aa3b009e17",
+      "name": "4b. Validate Structurer JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let scores;\ntry {\n  const input = $input.first().json;\n\nconst raw =\n  input.content?.parts?.[0]?.text ||\n  input.candidates?.[0]?.content?.parts?.[0]?.text ||\n  input.text ||\n  '';\n  const clean = raw.replace(/```json|```/g, '').trim();\n  scores = JSON.parse(clean);\n} catch(e) {\n  scores = { market_score:50, problem_score:50, solution_score:50, monetization_score:50, overall_score:50, score_reasoning:'Could not parse', biggest_strength:'Unknown', biggest_weakness:'Unknown' };\n}\nconst fields = ['market_score','problem_score','solution_score','monetization_score','overall_score'];\nfields.forEach(f => { scores[f] = Math.min(100, Math.max(0, parseInt(scores[f]) || 50)); });\nconst s = scores.overall_score;\nscores.category = s >= 70 ? 'strong' : s >= 40 ? 'weak' : 'pivot';\nconst prev = $('4b. Validate Structurer JSON').first().json;\nreturn [{ json: { ...prev, ...scores }}];"
+      },
+      "id": "e55038f7-812a-448f-8e08-196198414be2",
+      "name": "5b. Validate Scorer JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.overall_score }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    },
+                    "rightValue": 70,
+                    "id": "a5bf7d10-8ce7-4e74-85de-61125183c2b0"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "strong"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.overall_score }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    },
+                    "rightValue": 40,
+                    "id": "63c38d55-5f34-40d3-8cd4-1012b4898859"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "weak"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "pivot"
+        }
+      },
+      "id": "b14d4760-7672-4efa-b1ea-55f3e248d04f",
+      "name": "6. Router: viability_score",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2080,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "4c076d8f-128d-4d99-a6f6-66153d68a451",
+      "name": "8. Merge: Final Verdict",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3712,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nlet merged = {};\nfor (const item of items) {\n  merged = { ...merged, ...item.json };\n}\n\n// Pull score data directly from Node 5b\nconst scoreData = $('5b. Validate Scorer JSON').first().json;\nconst structureData = $('4b. Validate Structurer JSON').first().json;\n\n// Combine everything\nconst d = { ...structureData, ...scoreData, ...merged };\n\nconst score = d.overall_score || 0;\nconst cat = d.category || 'unknown';\nconst emoji = cat === 'strong' ? '🟢' : cat === 'weak' ? '🟡' : '🔴';\n\nlet html = `<h2>${emoji} Startup Verdict: ${cat.toUpperCase()} (${score}/100)</h2>`\n  + `<p><b>Idea:</b> ${d.idea_summary}</p>`\n  + `<p><b>Scores:</b> Market ${d.market_score} | Problem ${d.problem_score} | Solution ${d.solution_score} | Monetization ${d.monetization_score}</p>`\n  + `<p><b>Reasoning:</b> ${d.score_reasoning}</p>`\n  + `<p><b>Strength:</b> ${d.biggest_strength}</p>`\n  + `<p><b>Weakness:</b> ${d.biggest_weakness}</p>`;\n\nif (d.market_size) html += `<h3>Market Analysis</h3><p>Size: ${d.market_size}</p><p>GTM: ${d.gtm_strategy}</p>`;\nif (d.top_risks) html += `<h3>Top Risks</h3>` + d.top_risks.map(r => `<p>${r.severity}: ${r.risk} — ${r.mitigation}</p>`).join('');\nif (d.elevator_pitch) html += `<h3>Elevator Pitch</h3><p>${d.elevator_pitch}</p>`;\nif (d.pivots) html += `<h3>Pivot Suggestions</h3>` + d.pivots.map(p => `<p><b>${p.pivot_name}:</b> ${p.new_idea}</p>`).join('');\n\nreturn [{ json: { html_report: html, email: d.email, score, category: cat , idea_summary: d.idea_summary}}];"
+      },
+      "id": "8e17ac1c-9f2e-4a3e-a4d4-36df3a363893",
+      "name": "9. Format Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "142DQRExuBHPjty9zQuTZuVHsT7i_9YVWXVXiepKcanQ",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/142DQRExuBHPjty9zQuTZuVHsT7i_9YVWXVXiepKcanQ/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "category": "={{ $json.category }}",
+            "email": "={{ $json.email }}",
+            "timestamp": "={{ new Date().toISOString() }}",
+            "biggest_strength": "={{ $('5b. Validate Scorer JSON').first().json.biggest_strength }}",
+            "industry": "={{ $('4b. Validate Structurer JSON').first().json.industry }}",
+            "startup_summary": "={{ $json.idea_summary }}",
+            "score": "={{ $json.score }}",
+            "biggest_weakness": "={{ $('5b. Validate Scorer JSON').first().json.biggest_weakness }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "startup_summary",
+              "displayName": "startup_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "industry",
+              "displayName": "industry",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "biggest_strength",
+              "displayName": "biggest_strength",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "biggest_weakness",
+              "displayName": "biggest_weakness",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a7e7db5c-02de-4dc5-9f79-d0b5660b5968",
+      "name": "10. Google Sheets: Log Run",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        4416,
+        528
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "m7CWJ3cSWi1GodCw",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $(\"9. Format Report\").first().json.html_report }}"
+      },
+      "id": "5a7f25f9-d697-4565-a578-ad2552dfac81",
+      "name": "11. Respond: Full Verdict",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        4752,
+        256
+      ],
+      "webhookId": "a7f74da9-d3cd-4a6c-99ed-8401ef643708"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Structure this startup submission into JSON:\nIdea: {{ $json.startup_idea }}\nTarget User: {{ $json.target_user }}\nProblem: {{ $json.problem }}\nMonetization: {{ $json.monetization }}\nReturn this exact JSON:\n{\n  \"idea_summary\": \"one sentence summary\",\n  \"target_user\": \"who the user is\",\n  \"core_problem\": \"what problem is being solved\",\n  \"solution\": \"how the startup solves it\",\n  \"monetization_model\": \"how it makes money\",\n  \"industry\": \"which industry\",\n  \"stage\": \"idea / mvp / early-stage\"\n}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "You are a startup data structurer. Extract and organise information from a startup submission into clean JSON. Return ONLY valid JSON with no extra text, no markdown, no explanation."
+        }
+      },
+      "id": "ae2f4a92-3114-4314-a71d-c86209f20aac",
+      "name": "4. Agent 1 — STRUCTURER",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        144
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Z5gEdLO8Td5bWHJI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Score this startup:\nIdea: {{ $json.idea_summary }}\nProblem: {{ $json.core_problem }}\nSolution: {{ $json.solution }}\nTarget User: {{ $json.target_user }}\nMonetization: {{ $json.monetization_model }}\nReturn this exact JSON:\n{\n  \"market_score\": <0-100>,\n  \"problem_score\": <0-100>,\n  \"solution_score\": <0-100>,\n  \"monetization_score\": <0-100>,\n  \"overall_score\": <0-100 weighted average>,\n  \"score_reasoning\": \"2-3 sentences explaining the score\",\n  \"biggest_strength\": \"single biggest advantage\",\n  \"biggest_weakness\": \"single biggest risk\"\n}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "You are a startup viability analyst. Score startup ideas objectively across multiple dimensions. Return ONLY valid JSON. Never add explanation outside the JSON."
+        }
+      },
+      "id": "23c7a388-7b25-4c92-a732-50b6f8364b13",
+      "name": "5. Agent 2 — SCORER",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1488,
+        144
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Z5gEdLO8Td5bWHJI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Create pitch outline for:\nIdea: {{ $json.idea_summary }}\nProblem: {{ $json.core_problem }}\nSolution: {{ $json.solution }}\nStrength: {{ $json.biggest_strength }}\nReturn JSON:\n{\n  \"pitch_slides\": [\n    { \"slide\": \"Problem\", \"key_point\": \"...\", \"suggested_visual\": \"...\" },\n    { \"slide\": \"Solution\", \"key_point\": \"...\", \"suggested_visual\": \"...\" },\n    { \"slide\": \"Market Size\", \"key_point\": \"...\", \"suggested_visual\": \"...\" },\n    { \"slide\": \"Business Model\", \"key_point\": \"...\", \"suggested_visual\": \"...\" },\n    { \"slide\": \"Ask\", \"key_point\": \"...\", \"suggested_visual\": \"...\" }\n  ],\n  \"elevator_pitch\": \"2 sentence pitch\"\n}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "You are a startup pitch coach creating investor pitch outlines. Return ONLY valid JSON."
+        }
+      },
+      "id": "85255351-f097-4284-b745-e4e1e75ba5bb",
+      "name": "7c. Agent 3c — PITCH OUTLINE",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2528,
+        208
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Z5gEdLO8Td5bWHJI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Identify risks for:\nIdea: {{ $json.idea_summary }}\nWeakness: {{ $json.biggest_weakness }}\nScore: {{ $json.overall_score }}/100\nReturn JSON:\n{\n  \"top_risks\": [\n    { \"risk\": \"risk name\", \"severity\": \"High/Medium/Low\", \"mitigation\": \"how to fix\" },\n    { \"risk\": \"risk name\", \"severity\": \"High/Medium/Low\", \"mitigation\": \"how to fix\" },\n    { \"risk\": \"risk name\", \"severity\": \"High/Medium/Low\", \"mitigation\": \"how to fix\" },\n    { \"risk\": \"risk name\", \"severity\": \"High/Medium/Low\", \"mitigation\": \"how to fix\" },\n    { \"risk\": \"risk name\", \"severity\": \"High/Medium/Low\", \"mitigation\": \"how to fix\" }\n  ],\n  \"most_critical_fix\": \"single most important thing to fix\",\n  \"can_it_be_saved\": \"yes/no/maybe with one sentence reason\"\n}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "You are a startup risk analyst. Identify critical risks for early-stage startups and suggest mitigations. Return ONLY valid JSON."
+        }
+      },
+      "id": "cef85d1c-9170-46c3-9f83-4313564553c4",
+      "name": "7b. Agent 3b — RISK ASSESSOR",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2528,
+        368
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Z5gEdLO8Td5bWHJI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=This idea scored {{ $json.overall_score }}/100 and needs a pivot.\nOriginal: {{ $json.idea_summary }}\nWeakness: {{ $json.biggest_weakness }}\nReturn JSON:\n{\n  \"why_original_fails\": \"2 sentences on core problem\",\n  \"pivots\": [\n    { \"pivot_name\": \"...\", \"new_idea\": \"...\", \"why_better\": \"...\", \"keeps_from_original\": \"...\" },\n    { \"pivot_name\": \"...\", \"new_idea\": \"...\", \"why_better\": \"...\", \"keeps_from_original\": \"...\" },\n    { \"pivot_name\": \"...\", \"new_idea\": \"...\", \"why_better\": \"...\", \"keeps_from_original\": \"...\" }\n  ]\n}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "You are a startup pivot advisor. Suggest 3 alternative directions for failing ideas. Return ONLY valid JSON."
+        }
+      },
+      "id": "29a21c17-55c3-4375-9c8a-4cdbae343cb0",
+      "name": "7d. Agent 4 — PIVOT ADVISOR",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2528,
+        576
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Z5gEdLO8Td5bWHJI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let parsed = {};\ntry {\n  const input = $input.first().json;\n  \n  // Try all possible Gemini response structures\n  const raw = (\n    input?.content?.parts?.[0]?.text ||\n    input?.candidates?.[0]?.content?.parts?.[0]?.text ||\n    input?.text ||\n    ''\n  ).replace(/```json|```/g, '').trim();\n\n  if (raw) parsed = JSON.parse(raw);\n\n} catch (e) {\n  // Keep parsed as {} but log what went wrong\n  parsed = { _parse_error: e.message };\n}\n\nreturn [{ json: parsed }];"
+      },
+      "id": "8fe243bb-1adf-4582-8978-6f16e5de3226",
+      "name": "7c Parse JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3216,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let parsed = {};\ntry {\n  const input = $input.first().json;\n  \n  // Try all possible Gemini response structures\n  const raw = (\n    input?.content?.parts?.[0]?.text ||\n    input?.candidates?.[0]?.content?.parts?.[0]?.text ||\n    input?.text ||\n    ''\n  ).replace(/```json|```/g, '').trim();\n\n  if (raw) parsed = JSON.parse(raw);\n\n} catch (e) {\n  // Keep parsed as {} but log what went wrong\n  parsed = { _parse_error: e.message };\n}\n\nreturn [{ json: parsed }];"
+      },
+      "id": "67a6a37f-2ab3-47d2-983d-b7bc1ddf0830",
+      "name": "7b Parse JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3216,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let parsed = {};\ntry {\n  const input = $input.first().json;\n  \n  // Try all possible Gemini response structures\n  const raw = (\n    input?.content?.parts?.[0]?.text ||\n    input?.candidates?.[0]?.content?.parts?.[0]?.text ||\n    input?.text ||\n    ''\n  ).replace(/```json|```/g, '').trim();\n\n  if (raw) parsed = JSON.parse(raw);\n\n} catch (e) {\n  // Keep parsed as {} but log what went wrong\n  parsed = { _parse_error: e.message };\n}\n\nreturn [{ json: parsed }];"
+      },
+      "id": "0ad67325-468f-4aae-b751-470150809df9",
+      "name": "7d Parse JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3216,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Analyse the market for:\nIdea: {{ $json.idea_summary }}\nIndustry: {{ $json.industry }}\nTarget User: {{ $json.target_user }}\nReturn JSON:\n{\n  \"market_size\": \"estimated TAM\",\n  \"growth_trend\": \"growing or shrinking and why\",\n  \"top_competitors\": [\"competitor1\", \"competitor2\", \"competitor3\"],\n  \"competitive_gap\": \"what gap this fills\",\n  \"gtm_strategy\": \"go-to-market approach\",\n  \"best_customer_segment\": \"most accessible early customer\"\n}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "You are a startup market analyst specialising in market sizing and go-to-market strategy. Return ONLY valid JSON."
+        }
+      },
+      "id": "4e4383e0-bfb1-4575-87f5-5fa63e73f8fa",
+      "name": "7a. Agent 3a — MARKET ANALYST",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2528,
+        0
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Z5gEdLO8Td5bWHJI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let parsed = {};\ntry {\n  const input = $input.first().json;\n  \n  // Try all possible Gemini response structures\n  const raw = (\n    input?.content?.parts?.[0]?.text ||\n    input?.candidates?.[0]?.content?.parts?.[0]?.text ||\n    input?.text ||\n    ''\n  ).replace(/```json|```/g, '').trim();\n\n  if (raw) parsed = JSON.parse(raw);\n\n} catch (e) {\n  // Keep parsed as {} but log what went wrong\n  parsed = { _parse_error: e.message };\n}\n\nreturn [{ json: parsed }];"
+      },
+      "id": "e49b8e6f-a0bb-4848-b970-e18186882a1a",
+      "name": "7a Parse JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3200,
+        -96
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "1. Form Trigger": {
+      "main": [
+        [
+          {
+            "node": "2. Sanitize & Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Sanitize & Guard": {
+      "main": [
+        [
+          {
+            "node": "3. Router: Input Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Router: Input Valid?": {
+      "main": [
+        [
+          {
+            "node": "4. Agent 1 — STRUCTURER",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: Input Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4b. Validate Structurer JSON": {
+      "main": [
+        [
+          {
+            "node": "5. Agent 2 — SCORER",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5b. Validate Scorer JSON": {
+      "main": [
+        [
+          {
+            "node": "6. Router: viability_score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Router: viability_score": {
+      "main": [
+        [
+          {
+            "node": "7a. Agent 3a — MARKET ANALYST",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "7c. Agent 3c — PITCH OUTLINE",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "7b. Agent 3b — RISK ASSESSOR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "7d. Agent 4 — PIVOT ADVISOR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8. Merge: Final Verdict": {
+      "main": [
+        [
+          {
+            "node": "9. Format Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9. Format Report": {
+      "main": [
+        [
+          {
+            "node": "10. Google Sheets: Log Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10. Google Sheets: Log Run": {
+      "main": [
+        [
+          {
+            "node": "11. Respond: Full Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Agent 1 — STRUCTURER": {
+      "main": [
+        [
+          {
+            "node": "4b. Validate Structurer JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Agent 2 — SCORER": {
+      "main": [
+        [
+          {
+            "node": "5b. Validate Scorer JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7c. Agent 3c — PITCH OUTLINE": {
+      "main": [
+        [
+          {
+            "node": "7c Parse JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7b. Agent 3b — RISK ASSESSOR": {
+      "main": [
+        [
+          {
+            "node": "7b Parse JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7d. Agent 4 — PIVOT ADVISOR": {
+      "main": [
+        [
+          {
+            "node": "7d Parse JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7c Parse JSON": {
+      "main": [
+        [
+          {
+            "node": "8. Merge: Final Verdict",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "7b Parse JSON": {
+      "main": [
+        [
+          {
+            "node": "8. Merge: Final Verdict",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "7d Parse JSON": {
+      "main": [
+        [
+          {
+            "node": "8. Merge: Final Verdict",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "7a. Agent 3a — MARKET ANALYST": {
+      "main": [
+        [
+          {
+            "node": "7a Parse JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7a Parse JSON": {
+      "main": [
+        [
+          {
+            "node": "8. Merge: Final Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9da198fc-8a8d-41dc-bb48-8cdda8bb0794",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7562722300a2debb8099e4f7e1a1ebd7b2eaeaf19891b73d3c478a8123135b8f"
+  },
+  "nodeGroups": [],
+  "id": "PrTCRG1WQYlXFrMQ",
+  "tags": []
+}
